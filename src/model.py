@@ -95,17 +95,17 @@ class RegularConv2d(nn.Module):
 # ============================================================================
 class GatedCNNEncoder(nn.Module):
     """
-    Gated-CNN encoder matching original Flor et al. implementation.
-    Uses strided convolutions for aggressive downsampling (W/64 total).
-    Requires wide input images (1024x128) to maintain sufficient sequence length.
+    Gated-CNN encoder adapted from Flor et al. implementation.
+    Modified downsampling strategy (W/8 total) for longer sequences.
+    Works with 1024x128 input images to produce T=128 timesteps.
     
     Architecture:
     - Block 1: Conv2d(3x3, s=2x2, 16) + GatedConv2d(3x3, 16)
     - Block 2: Conv2d(3x3, 32) + GatedConv2d(3x3, 32)
     - Block 3: Conv2d(2x4, s=2x4, 40) + GatedConv2d(3x3, 40) + Dropout(0.2)
     - Block 4: Conv2d(3x3, 48) + GatedConv2d(3x3, 48) + Dropout(0.2)
-    - Block 5: Conv2d(2x4, s=1x4, 56) + GatedConv2d(3x3, 56) + Dropout(0.2)
-    - Block 6: Conv2d(3x3, 64) + MaxPool2d(1,2)
+    - Block 5: Conv2d(3x3, 56) + GatedConv2d(3x3, 56) + Dropout(0.2)
+    - Block 6: Conv2d(3x3, 64)
     """
     def __init__(self, img_height=128, activation='prelu'):
         super().__init__()
@@ -136,9 +136,9 @@ class GatedCNNEncoder(nn.Module):
             GatedConv2d(48, 48, kernel_size=3, padding=1, dropout_prob=0.2)
         )
         
-        # Block 5: stride (1,2) - less aggressive width downsampling, dropout 0.2
+        # Block 5: stride (1,1) - no downsampling, dropout 0.2
         self.block5 = nn.Sequential(
-            RegularConv2d(48, 56, kernel_size=(2, 4), padding=(0, 1), stride=(1, 2), activation=activation),
+            RegularConv2d(48, 56, kernel_size=3, padding=1, stride=1, activation=activation),
             GatedConv2d(56, 56, kernel_size=3, padding=1, dropout_prob=0.2)
         )
         
@@ -241,10 +241,10 @@ class RecurrentBlock(nn.Module):
 # ============================================================================
 class GatedHTRModel(nn.Module):
     """
-    End-to-end Gated-CNN + RNN model for HTR (original Flor et al. implementation).
+    End-to-end Gated-CNN + RNN model for HTR (adapted from Flor et al.).
     
     Architecture:
-    - CNN: 64 output channels with strided convolutions (W/64 downsampling)
+    - CNN: 64 output channels with modified downsampling (W/8 → T=128 for 1024px)
     - Reshape to flatten height*channels (preserves spatial information)
     - Dropout + BGRU (128x2) -> Dense (256)
     - Dropout + BGRU (128x2) -> Dense (num_classes)
@@ -259,15 +259,12 @@ class GatedHTRModel(nn.Module):
         self.img_height = img_height
         self.cnn = GatedCNNEncoder(img_height=img_height, activation=activation)
         
-        # Calculate RNN input size dynamically: height_after_cnn * channels
-        # Need to run a forward pass to determine this
-        with torch.no_grad():
-            dummy = torch.zeros(1, 1, img_height, 1024)
-            cnn_out = self.cnn(dummy)
-            self.cnn_out_height = cnn_out.shape[2]
-            self.cnn_out_channels = cnn_out.shape[1]
-        
-        rnn_input_size = self.cnn_out_height * self.cnn_out_channels  # e.g., 4 * 64 = 256
+        # For fixed 128px height: 128 → 64 (stride 2) → 32 (stride 2) → 32 (no further height reduction)
+        # CNN outputs 64 channels, so RNN input = 32 * 64 = 2048
+        # For width: 1024 → 512 (stride 2) → 128 (stride 4) → 128 (no stride) = T=128
+        self.cnn_out_height = 32
+        self.cnn_out_channels = 64
+        rnn_input_size = self.cnn_out_height * self.cnn_out_channels  # 32 * 64 = 2048
         
         # Recurrent blocks: 2x BGRU/BLSTM (128x2=256) with dense layers (256)
         # Architecture: Dropout + BGRU(128x2) -> Dense(256) -> Dropout + BGRU(128x2) -> Dense(num_classes)
