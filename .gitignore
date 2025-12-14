@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# HuggingFace
+data/
+datasets/
+hf_cache/
+cache/
+.cache/
+
+# Checkpoints
+checkpoints/
+models/
+*.pt
+*.bin
+*.ckpt
+
+# Logs
+logs/
+
+# Metrics
+metrics/

@@ -1,0 +1,30 @@
+# Pytorch
+torch
+torchvision
+torchaudio
+torchmetrics
+
+# OpenCV
+opencv-python
+
+# HuggingFace
+datasets
+
+# Pandas
+pandas
+
+# NumPy
+numpy
+
+editdistance
+
+tqdm
+
+scikit-image
+
+matplotlib
+
+# Fsspec for filesystem abstraction
+fsspec
+
+gcsfs
